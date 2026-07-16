@@ -2,7 +2,10 @@ const User = require('../models/User');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
-const JWT_SECRET = process.env.JWT_SECRET || '***REMOVED-SECRET***';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) {
+    throw new Error('Falta la variable de entorno JWT_SECRET. Configúrala en tu archivo .env.');
+}
 
 // Registro de los usuarios
 exports.register = async (req, res) => {

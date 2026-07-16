@@ -2,7 +2,10 @@ const mongoose = require('mongoose');
 
 const connectDB = async () => {
     try {
-        const conn = await mongoose.connect('***REMOVED-SECRET***/chat-app');
+        if (!process.env.MONGO_URI) {
+            throw new Error('Falta la variable de entorno MONGO_URI. Copia .env.example a .env y configúrala.');
+        }
+        const conn = await mongoose.connect(process.env.MONGO_URI);
         console.log(`MongoDB conectado: ${conn.connection.host}`);
         console.log('Base de datos:', conn.connection.name);
         console.log('Estado de la conexión:', mongoose.connection.readyState);

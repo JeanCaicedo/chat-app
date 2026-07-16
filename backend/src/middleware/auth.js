@@ -1,6 +1,9 @@
 const jwt = require('jsonwebtoken');
 
-const JWT_SECRET = process.env.JWT_SECRET || '***REMOVED-SECRET***';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) {
+    throw new Error('Falta la variable de entorno JWT_SECRET. Configúrala en tu archivo .env.');
+}
 
 module.exports = (req, res, next) => {
     const authHeader = req.headers['authorization'];
