@@ -10,17 +10,31 @@ const buscarSala = async (roomId, userId) => {
     return Room.findOne({ _id: roomId, members: userId });
 };
 
+// El código permite al frontend distinguir una sesión que ya no sirve de un fallo pasajero
+const errorDeToken = () => {
+    const error = new Error('Token inválido o expirado.');
+    error.data = { code: 'TOKEN_INVALIDO' };
+    return error;
+};
+
 module.exports = (io) => {
     // Solo se conectan usuarios con un token válido
     io.use(async (socket, next) => {
+        let id;
         try {
-            const { id } = jwt.verify(socket.handshake.auth.token, process.env.JWT_SECRET);
+            ({ id } = jwt.verify(socket.handshake.auth.token, process.env.JWT_SECRET));
+        } catch (error) {
+            return next(errorDeToken());
+        }
+
+        try {
             const user = await User.findById(id);
-            if (!user) throw new Error('Usuario no encontrado');
+            if (!user) return next(errorDeToken());
             socket.data.user = { id: user.id, username: user.username };
             next();
         } catch (error) {
-            next(new Error('Token inválido o expirado.'));
+            console.error(error);
+            next(new Error('Error en el servidor'));
         }
     });
 

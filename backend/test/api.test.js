@@ -5,9 +5,12 @@ const { spawn } = require('node:child_process');
 const path = require('node:path');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const { io } = require('socket.io-client');
+const jwt = require('jsonwebtoken');
+const User = require('../src/models/User');
 
 const PORT = 3999;
 const URL = `http://localhost:${PORT}`;
+const JWT_SECRET = 'secreto-solo-para-pruebas';
 const sockets = [];
 let mongo;
 let servidor;
@@ -15,7 +18,7 @@ let servidor;
 before(async () => {
     mongo = await MongoMemoryServer.create();
     servidor = spawn(process.execPath, [path.join(__dirname, '../src/index.js')], {
-        env: { ...process.env, PORT, MONGO_URI: mongo.getUri('chat'), JWT_SECRET: 'secreto-solo-para-pruebas' },
+        env: { ...process.env, PORT, MONGO_URI: mongo.getUri('chat'), JWT_SECRET },
         stdio: ['ignore', 'ignore', 'inherit']
     });
     for (let i = 0; i < 100; i++) {
@@ -64,6 +67,26 @@ const crearSala = async (token, isPrivate) => {
 test('el socket rechaza conexiones sin token válido', async () => {
     await assert.rejects(conectar(undefined));
     await assert.rejects(conectar('inventado'));
+});
+
+test('el socket distingue un token que no vale de un fallo de la base de datos', async (t) => {
+    const codigo = { code: 'TOKEN_INVALIDO' };
+    const rechazo = (token) => conectar(token).then(() => assert.fail('No debía conectar'), (error) => error.data);
+    const id = '0123456789abcdef01234567';
+    assert.deepStrictEqual(await rechazo('inventado'), codigo);
+    assert.deepStrictEqual(await rechazo(jwt.sign({ id }, JWT_SECRET, { expiresIn: -1 })), codigo);
+    assert.deepStrictEqual(await rechazo(jwt.sign({ id }, JWT_SECRET)), codigo, 'usuario que ya no existe');
+
+    // Con la base caída, un token vigente no se da por inválido
+    t.mock.method(console, 'error', () => {});
+    t.mock.method(User, 'findById', async () => { throw new Error('sin conexión'); });
+    process.env.JWT_SECRET = JWT_SECRET;
+    let comprobar;
+    require('../src/sockets/chat')({ use: (fn) => { comprobar = fn; }, on: () => {} });
+    const socket = { handshake: { auth: { token: jwt.sign({ id }, JWT_SECRET) } }, data: {} };
+    const error = await new Promise((resolve) => comprobar(socket, resolve));
+    assert.strictEqual(error.message, 'Error en el servidor');
+    assert.strictEqual(error.data, undefined);
 });
 
 test('solo los miembros leen y escriben, y el autor sale del token', async () => {
