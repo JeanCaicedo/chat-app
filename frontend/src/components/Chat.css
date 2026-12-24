@@ -88,6 +88,7 @@
 
 .message-form {
     display: flex;
+    flex-wrap: wrap;
     gap: 1rem;
     padding: 1rem;
     background-color: white;
@@ -152,6 +153,10 @@
 
 .room-list button:hover {
     background-color: #357abd;
+}
+
+.message-form [role="status"] {
+    flex-basis: 100%;
 }
 
 .private-option {
