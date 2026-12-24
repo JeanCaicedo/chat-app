@@ -1,114 +1,109 @@
 # Chat App
 
-## Descripción del proyecto
-Esta aplicación es un **chat‑app** en tiempo real que permite la comunicación entre múltiples usuarios en salas de chat públicas y privadas. Incluye autenticación mediante JWT, gestión de historial de mensajes y notificaciones cuando la ventana está en segundo plano.
+Chat en tiempo real con salas públicas y privadas, hecho con React, Express, Socket.IO y MongoDB. Proyecto de aprendizaje.
 
-## Tecnologías utilizadas
+## Funciona hoy
 
-### Backend
-- **Node.js**  
-- **Express**  
-- **Socket.IO**  
-- **MongoDB**  
-- **Mongoose**  
-- **CORS**  
-- **dotenv**  
-- **JSON Web Tokens (JWT)**  
+- Registro e inicio de sesión con JWT. Las contraseñas se guardan con bcrypt.
+- Crear salas públicas o privadas y ver la lista de las disponibles.
+- Unirse a una sala pública. A una privada solo se entra si su creador agrega el correo del usuario.
+- Mensajes en tiempo real con Socket.IO. El servidor pide el token al conectar, comprueba que el usuario sea miembro de la sala y toma el autor de la sesión.
+- Los mensajes se guardan en MongoDB. Al entrar a una sala se cargan los últimos 20.
 
-### Frontend
-- **React** (Create React App – PWA template)  
-- **Socket.IO Client**  
+Salir de una sala, eliminarla y borrar un mensaje propio existen en la API, pero todavía no en la pantalla.
 
-### Herramientas de desarrollo
-- **nodemon**  
-- **concurrently**  
+## Pendiente
 
----
+- Indicador de "usuario está escribiendo…"
+- Lista de usuarios conectados
+- Notificaciones del navegador
+- Cargar en pantalla los mensajes anteriores a los últimos 20
+- Despliegue: las direcciones `localhost:3000` y `localhost:3001` están fijas en el código
 
-## Arquitectura general
-- **Express REST API** para autenticación, carga de historial y gestión de usuarios/salas.  
-- **Socket.IO** para canal de mensajería en tiempo real: conexión/desconexión, envío/recepción de mensajes y eventos de sala (join/leave).  
-- **MongoDB** para almacenamiento de datos:  
-  - Colecciones: `users`, `rooms`, `messages` (con índices en `roomId` y `timestamp`).
+## Tecnologías
 
----
+- **Backend:** Node.js, Express, Socket.IO, MongoDB con Mongoose, JSON Web Tokens y bcryptjs
+- **Frontend:** React (Create React App) y Socket.IO Client
+- **Desarrollo:** nodemon y concurrently
 
-## Requisitos funcionales
-1. **Autenticación**  
-   - Registro/login mediante JWT.  
-   - Middleware que valide token en peticiones REST y conexiones Socket.IO.  
-2. **Salas de chat**  
-   - Crear salas públicas y privadas.  
-   - Unirse y salir dinámicamente.  
-3. **Mensajería en tiempo real**  
-   - Emisión de mensajes a todos los miembros de la sala.  
-   - Indicador "usuario está escribiendo…" con evento de tipeo.  
-4. **Historial de mensajes**  
-   - Carga de los últimos N mensajes al unirse a una sala.  
-5. **Lista de usuarios online**  
-   - Mantenimiento de usuarios conectados en memoria o Redis; actualizaciones al entrar/salir.  
-6. **Notificaciones**  
-   - Notificaciones de navegador si la ventana está en segundo plano.  
-7. **Responsive**  
-   - Adaptación a escritorio y móvil con CSS flexbox/grid.
+## Cómo arrancarlo
 
----
+Necesitas Node.js 20.19 o superior y una base de datos MongoDB (local o en Atlas).
 
-## Requisitos no funcionales
-- **Escalabilidad**: adaptador Redis para Socket.IO en despliegues distribuidos.  
-- **Baja latencia**: payloads ligeros y compresión GZIP en Express.  
-- **Seguridad**: CORS restringido, sanitización contra XSS y conexión bajo SSL/TLS.  
-- **Mantenibilidad**: separación en capas (controllers, services, models) y contenedorización independiente (Docker).  
-- **Disponibilidad**: despliegue en plataformas como Heroku, AWS ECS o DigitalOcean, con MongoDB Atlas.
+```bash
+# Instalar dependencias
+npm install
+npm install --prefix backend
+npm install --prefix frontend
 
----
+# Crear la configuración del backend y completar los valores
+cp backend/.env.example backend/.env
+
+# Arrancar backend (puerto 3001) y frontend (puerto 3000)
+npm start
+```
+
+Variables de `backend/.env`:
+
+| Variable     | Descripción                           |
+| ------------ | ------------------------------------- |
+| `PORT`       | Puerto del backend. Debe ser `3001`   |
+| `MONGO_URI`  | Cadena de conexión a MongoDB          |
+| `JWT_SECRET` | Texto largo y aleatorio para el token |
+
+## Pruebas
+
+```bash
+npm test --prefix backend
+npm test --prefix frontend
+```
+
+Las del backend usan un MongoDB en memoria, no el del `.env`. La primera vez se descarga su binario.
+
+## API
+
+Todas las rutas, menos las de `/api/auth`, piden el header `Authorization: Bearer <token>`.
+
+| Método | Ruta                     | Descripción                                          |
+| ------ | ------------------------ | ---------------------------------------------------- |
+| POST   | `/api/auth/register`     | Registrar usuario (contraseña de 8 caracteres o más) |
+| POST   | `/api/auth/login`        | Iniciar sesión                                       |
+| GET    | `/api/rooms`             | Salas públicas y privadas del usuario                |
+| POST   | `/api/rooms`             | Crear una sala                                       |
+| POST   | `/api/rooms/:id/join`    | Unirse a una sala pública                            |
+| POST   | `/api/rooms/:id/members` | Agregar un miembro por correo (solo el creador)      |
+| POST   | `/api/rooms/:id/leave`   | Salir de una sala                                    |
+| DELETE | `/api/rooms/:id`         | Eliminar una sala (solo el creador)                  |
+| GET    | `/api/messages/:roomId`  | Mensajes de una sala (`page` y `limit`)              |
+| POST   | `/api/messages/:roomId`  | Guardar un mensaje sin usar el socket                |
+| DELETE | `/api/messages/:id`      | Eliminar un mensaje propio                           |
+
+Eventos de Socket.IO:
+
+- `join_room` (id de la sala): empezar a recibir sus mensajes
+- `leave_room` (id de la sala): dejar de recibirlos
+- `send_message` (`{ roomId, content }`): guardar y enviar un mensaje
+- `receive_message`: mensaje nuevo en la sala
 
 ## Estructura de carpetas
 
-### Backend
 ```
-/backend
-  /src
-    /controllers
-    /services
-    /models
-    /routes
-    /sockets
-    index.js
-  package.json
+chat-app/
+├── backend/
+│   ├── src/
+│   │   ├── config/        # Conexión a MongoDB
+│   │   ├── controllers/
+│   │   ├── middleware/    # Validación del token en la API
+│   │   ├── models/
+│   │   ├── routes/
+│   │   ├── sockets/       # Eventos de Socket.IO
+│   │   └── index.js
+│   └── test/
+└── frontend/
+    ├── public/
+    └── src/
+        ├── components/    # Auth, Rooms y Chat
+        ├── contexts/      # Sesión y conexión de Socket.IO
+        ├── api.js         # Peticiones a la API
+        └── App.js
 ```
-
-### Frontend
-```
-/frontend
-  /public
-  /src
-    /components
-      /Auth
-      /Chat
-      /Shared
-    /hooks
-    /contexts
-    /pages
-    App.jsx
-    index.jsx
-  package.json
-```
-
----
-
-## Maquetación de pantallas
-
-### 1. Login / Registro
-- Dos campos de entrada: Email y Contraseña  
-- Botón "Entrar"  
-- Enlace a "Crear cuenta"  
-
-### 2. Sala de chat principal
-- **Sidebar**  
-  - Listado de salas (públicas y privadas) y opción "+ Nueva sala"  
-  - Listado de usuarios conectados  
-- **Ventana de chat**  
-  - Encabezado con nombre de sala y contador de usuarios  
-  - Área de mensajes desplazable  
-  - Pie de página con campo de texto y botón "Enviar" 
