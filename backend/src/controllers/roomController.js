@@ -1,6 +1,20 @@
 const Room = require('../models/Room');
 const User = require('../models/User');
 
+// Agrega el miembro en una sola operación, para que varias peticiones a la vez no lo dupliquen
+// ni superen el límite. Devuelve null si la sala está llena
+const agregarMiembro = (room, userId) => Room.findOneAndUpdate(
+    {
+        _id: room.id,
+        $or: [
+            { members: userId },
+            { $expr: { $lt: [{ $size: '$members' }, room.maxMembers] } }
+        ]
+    },
+    { $addToSet: { members: userId } },
+    { new: true }
+);
+
 // Crear una sala
 exports.createRoom = async (req, res) => {
     try {
@@ -67,15 +81,12 @@ exports.joinRoom = async (req, res) => {
             return res.status(403).json({ message: 'La sala es privada. Pide a su creador que te agregue.' });
         }
 
-        // Verificar límite de miembros
-        if (room.members.length >= room.maxMembers) {
+        const actualizada = await agregarMiembro(room, userId);
+        if (!actualizada) {
             return res.status(400).json({ message: 'La sala está llena.' });
         }
 
-        room.members.push(userId);
-        await room.save();
-
-        res.json({ message: 'Te has unido a la sala correctamente.', room });
+        res.json({ message: 'Te has unido a la sala correctamente.', room: actualizada });
     } catch (error) {
         console.error(error);
         res.status(500).json({ message: 'Error al unirse a la sala' });
@@ -107,14 +118,13 @@ exports.addMember = async (req, res) => {
         if (room.members.includes(user.id)) {
             return res.status(400).json({ message: 'Ya es miembro de esta sala.' });
         }
-        if (room.members.length >= room.maxMembers) {
+
+        const actualizada = await agregarMiembro(room, user.id);
+        if (!actualizada) {
             return res.status(400).json({ message: 'La sala está llena.' });
         }
 
-        room.members.push(user.id);
-        await room.save();
-
-        res.json({ message: `${user.username} ya es miembro de la sala.`, room });
+        res.json({ message: `${user.username} ya es miembro de la sala.`, room: actualizada });
     } catch (error) {
         console.error(error);
         res.status(500).json({ message: 'Error al agregar el miembro' });
@@ -127,19 +137,17 @@ exports.leaveRoom = async (req, res) => {
         const userId = req.user.id;
         const roomId = req.params.id;
 
-        const room = await Room.findById(roomId);
+        // Se quita en una sola operación para no perder a quien se una al mismo tiempo
+        const room = await Room.findOneAndUpdate(
+            { _id: roomId, members: userId },
+            { $pull: { members: userId } },
+            { new: true }
+        );
         if (!room) {
-            return res.status(404).json({ message: 'Sala no encontrada.' });
+            return await Room.exists({ _id: roomId })
+                ? res.status(400).json({ message: 'No eres miembro de esta sala.' })
+                : res.status(404).json({ message: 'Sala no encontrada.' });
         }
-
-        // Verificar si el usuario es miembro
-        if (!room.members.includes(userId)) {
-            return res.status(400).json({ message: 'No eres miembro de esta sala.' });
-        }
-
-        // Eliminar usuario del array de miembros
-        room.members = room.members.filter(memberId => memberId.toString() !== userId);
-        await room.save();
         req.app.get('io').in(`user:${userId}`).socketsLeave(room.id);
 
         res.json({ message: 'Has salido de la sala correctamente.', room });

@@ -59,8 +59,8 @@ const conectar = (token) => new Promise((resolve, reject) => {
     socket.on('connect_error', reject);
 });
 
-const crearSala = async (token, isPrivate) => {
-    const { body } = await pedir('POST', '/rooms', { token, body: { name: 'Sala', isPrivate } });
+const crearSala = async (token, isPrivate, maxMembers) => {
+    const { body } = await pedir('POST', '/rooms', { token, body: { name: 'Sala', isPrivate, maxMembers } });
     return body.room._id;
 };
 
@@ -142,6 +142,45 @@ test('a una sala privada solo se entra si el creador agrega al usuario', async (
     assert.deepStrictEqual(listada.createdBy, { _id: creador.id, username: 'creador' });
     const socket = await conectar(invitado.token);
     assert.deepStrictEqual(await socket.emitWithAck('join_room', sala), { ok: true });
+});
+
+test('las peticiones simultáneas no superan el límite ni repiten miembros', async () => {
+    const duena = await registrar('duena');
+    const otros = await Promise.all(['uno', 'dos', 'tres', 'cuatro', 'cinco'].map(registrar));
+    const miembros = async (sala) => {
+        const { body } = await pedir('GET', '/rooms', { token: duena.token });
+        return body.rooms.find((room) => room._id === sala).members;
+    };
+    const aLaVez = async (peticiones) => (await Promise.all(peticiones)).map(({ status }) => status);
+
+    // Un solo cupo libre para cinco personas
+    const llena = await crearSala(duena.token, false, 2);
+    const unirse = await aLaVez(otros.map(({ token }) => pedir('POST', `/rooms/${llena}/join`, { token })));
+    assert.strictEqual(unirse.filter((status) => status === 200).length, 1);
+    assert.strictEqual(unirse.filter((status) => status === 400).length, 4);
+    assert.strictEqual((await miembros(llena)).length, 2);
+
+    // La misma persona agregada varias veces
+    const privada = await crearSala(duena.token, true);
+    await aLaVez(otros.map(() => pedir('POST', `/rooms/${privada}/members`, {
+        token: duena.token, body: { email: otros[0].email }
+    })));
+    assert.deepStrictEqual(await miembros(privada), [duena.id, otros[0].id]);
+
+    // Uno sale mientras los demás entran: nadie se pierde
+    const abierta = await crearSala(duena.token, false);
+    const [sale, ...entran] = otros;
+    await pedir('POST', `/rooms/${abierta}/join`, { token: sale.token });
+    const estados = await aLaVez([
+        pedir('POST', `/rooms/${abierta}/leave`, { token: sale.token }),
+        ...entran.map(({ token }) => pedir('POST', `/rooms/${abierta}/join`, { token }))
+    ]);
+    assert.deepStrictEqual(estados, [200, 200, 200, 200, 200]);
+    assert.deepStrictEqual((await miembros(abierta)).sort(), [duena.id, ...entran.map(({ id }) => id)].sort());
+
+    const salir = (sala) => pedir('POST', `/rooms/${sala}/leave`, { token: sale.token });
+    assert.strictEqual((await salir(abierta)).status, 400);
+    assert.strictEqual((await salir('0123456789abcdef01234567')).status, 404);
 });
 
 test('login y registro rechazan filtros de MongoDB y contraseñas cortas', async () => {
