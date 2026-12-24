@@ -25,7 +25,7 @@ function AppContent() {
     return (
         <SocketProvider>
             <div className="App">
-                <Chat username={user.username} />
+                <Chat />
             </div>
         </SocketProvider>
     );
