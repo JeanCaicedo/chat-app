@@ -7,14 +7,19 @@ if (!JWT_SECRET) {
     throw new Error('Falta la variable de entorno JWT_SECRET. Configúrala en tu archivo .env.');
 }
 
+const esTexto = (valor) => typeof valor === 'string' && valor !== '';
+
 // Registro de los usuarios
 exports.register = async (req, res) => {
     try {
         const { email, password, username } = req.body;
 
-        // Validar campos
-        if (!email || !password || !username) {
+        // Validar campos (deben ser texto: un objeto se interpretaría como filtro de MongoDB)
+        if (!esTexto(email) || !esTexto(password) || !esTexto(username)) {
             return res.status(400).json({ message: 'Todos los campos son obligatorios.' });
+        }
+        if (password.length < 8) {
+            return res.status(400).json({ message: 'La contraseña debe tener al menos 8 caracteres.' });
         }
 
         // Verificar si el usuario ya existe
@@ -59,7 +64,7 @@ exports.login = async (req, res) => {
         const { email, password } = req.body;
 
         // Validar campos
-        if (!email || !password) {
+        if (!esTexto(email) || !esTexto(password)) {
             return res.status(400).json({ message: 'Todos los campos son obligatorios.' });
         }
 

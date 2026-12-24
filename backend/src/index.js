@@ -6,21 +6,26 @@ const { Server } = require('socket.io');
 const connectDB = require('./config/database');
 const auth = require('./middleware/auth');
 
+// Único origen permitido: el frontend
+const origin = 'http://localhost:3000';
+
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
     cors: {
-        origin: "http://localhost:3000",
+        origin,
         methods: ["GET", "POST"]
     }
 });
+// Lo usa roomController para sacar de la sala a quien la deja
+app.set('io', io);
 const port = process.env.PORT || 3001;
 
 // Conectar a MongoDB
 connectDB();
 
 // Middleware
-app.use(cors());
+app.use(cors({ origin }));
 app.use(express.json());
 
 // Rutas
@@ -39,25 +44,7 @@ app.get('/', (req, res) => {
 });
 
 // Configuracion para poder usar Socket.IO
-io.on('connection', (socket) => {
-    console.log('Usuario conectado:', socket.id);
-
-    // Unirse a una sala
-    socket.on('join_room', (roomId) => {
-        socket.join(roomId);
-        console.log(`Usuario ${socket.id} se unió a la sala ${roomId}`);
-    });
-
-    // Enviar mensaje
-    socket.on('send_message', (data) => {
-        socket.to(data.roomId).emit('receive_message', data);
-    });
-
-    // Desconexión
-    socket.on('disconnect', () => {
-        console.log('Usuario desconectado:', socket.id);
-    });
-});
+require('./sockets/chat')(io);
 
 // Iniciar el servidor
 server.listen(port, () => {

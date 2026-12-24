@@ -12,6 +12,9 @@ router.get('/', auth, roomController.getRooms);
 // Unirse a una sala
 router.post('/:id/join', auth, roomController.joinRoom);
 
+// Agregar un miembro (solo el creador)
+router.post('/:id/members', auth, roomController.addMember);
+
 // Salir de una sala
 router.post('/:id/leave', auth, roomController.leaveRoom);
 

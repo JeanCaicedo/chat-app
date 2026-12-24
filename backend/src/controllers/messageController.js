@@ -59,7 +59,7 @@ exports.getMessages = async (req, res) => {
             .sort({ createdAt: -1 })
             .skip(skip)
             .limit(limit)
-            .populate('sender', 'username email');
+            .populate('sender', 'username');
 
         res.json({
             messages,
